@@ -13,12 +13,14 @@ export function GuardCard({
   devices,
   notices,
   message,
+  demo = false,
 }: {
   settings: GuardSettings;
   vapidKey: string | null;
   devices: number;
   notices: { kind: string; channel: string; status: string; title: string | null; sent_at: string }[];
   message?: string | null;
+  demo?: boolean;
 }) {
   return (
     <section className="card space-y-4" id="guard">
@@ -33,6 +35,13 @@ export function GuardCard({
         </div>
       </div>
       {message && <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">{message}</p>}
+      {demo ? (
+        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          This is the shared demo account, reset every night, so it can&rsquo;t get notifications or email. Sign in with GitHub to
+          turn Commute Guard on for your own trips.
+        </p>
+      ) : (
+      <>
       <div className="space-y-2">
         <p className="label">Notifications</p>
         <PushToggle vapidKey={vapidKey} />
@@ -73,6 +82,8 @@ export function GuardCard({
       <form action={sendGuardTest}>
         <button className="btn-secondary w-full" type="submit">Send me a test</button>
       </form>
+      </>
+      )}
       {notices.length > 0 && (
         <div className="border-t border-slate-100 pt-3">
           <p className="eyebrow mb-1">Recent</p>

@@ -359,3 +359,27 @@ These are TransitIQ's definitions, not official MBTA metrics; all thresholds are
 - **Evaluation:** 52 questions (`api/.../ask/eval_questions.json`): 38 "dev" questions (33 to answer, 5 to refuse) and 14 held-out ones (12 + 2) written before the prompt was tuned. Each answerable question has a reference query; the agent's rows (not its wording) are compared by fixed rules: same values within 1% or rounding, allowing rate vs percent and seconds vs minutes, row order only where the question asks for a ranking. Refusal questions pass when the agent does not answer with data. No model grades another model. Results: [METRICS.md](../METRICS.md), raw outcomes in `docs/ask_eval/`.
 - **Honest notes:** the first run found three scoring mistakes of ours (two reference queries returned ids where names were asked for; a ranking with a tie); they were fixed and the first run re-scored from its saved SQL. The prompt was then improved once using only dev-set mistakes; the held-out set was scored before and after. The set is small and the data is the sandbox sample, so the numbers are indicative, not a benchmark.
 - **Cost impact:** $0 (Gemini free tier; about 2,700 input tokens per question).
+
+
+## D-041: Hosting for free: Neon, Render, Vercel, GitHub Actions (2026-12-27)
+
+- **Problem:** Spec phase 12: deploy on free services. The API needs the MBTA timetable (building it peaks near 900 MB), the Leave-By model (built on the laptop), and enough CPU for the router; Render's free web service has 512 MB, **0.1 CPU** and sleeps after 15 idle minutes (Render's docs, checked 2026-12-27).
+- **Measured before changes (sandbox, prebuilt timetable):** steady 444 MB, peak 574 MB; the peak came from pairing all 4.4 million stop times with their routes to label each stop (+164 MB for a moment). CPU time: start-up ~4.5 s, a trip 0.33 s, "arrive by" 1.0 s, best-time 4.8 s, so ~10x that on 0.1 CPU.
+- **Choices:**
+  - The stop index is built a few thousand trips at a time (same result, tested): peak 537 -> 371 MB at that step.
+  - GitHub Actions builds the compact timetable every night (`transitiq-api build-timetable`, ~1 GB on a 7 GB runner) and publishes it as the `timetable-latest` release asset (4.5 MB); the API downloads it (`TRANSITIQ_GTFS_PREBUILT_URL`). Unpacking accepts only the two expected files.
+  - Low-memory mode (`TRANSITIQ_LOW_MEMORY=1`): one timetable in memory (the old one is dropped before the new loads, a few seconds of "loading" at night), reloads only 3-6 am Boston or when 36 hours old, two service days cached instead of three, freed memory returned to the system, one route search at a time.
+  - The model travels with the gold publish: `transitiq-gold publish` copies the export into `ml.model_files` (private schema; the Ask role cannot read it) and the API loads it at start (`TRANSITIQ_MODEL_FROM_DB=1`); a weekly Render deploy hook restarts it after the Sunday retrain.
+  - Behind Render's proxy, the client address is the last `X-Forwarded-For` entry (`TRANSITIQ_PROXY_HOPS=1`), not one the client wrote.
+  - The web app asks for "When is it best to go?" only on request on the free host (`TRANSITIQ_BEST_TIME=on-request`) and allows functions 60 s.
+  - Schedules move to GitHub Actions (unlimited minutes for a public repository): Commute Guard every 15 minutes (which also keeps the API awake), the Sunday email, the nightly demo reset, the Monday redeploy, a nightly Playwright run.
+- **Result (sandbox, Render mode):** peak 438 MB after trips, arrive-by and best-time on four station pairs; 413 MB with Ask questions; model loaded from Postgres; timetable from the archive.
+- **Alternatives:** Oracle Cloud Always Free (4 ARM cores, 24 GB) would be fast but needs a card and a VM to run; Hugging Face Spaces' free CPU is documented but reported restricted; Google Cloud Run needs a billing account. Chosen: Render free, slower but $0 with no card.
+- **Cost impact:** $0. Neon storage ~ gold tables + 3.3 MB model; Render 744 of 750 free hours a month for one always-awake service.
+
+
+## D-042: Public demo account and security review (2026-12-27)
+
+- **Demo:** one shared account (`demo:demo`), password shown on the sign-in page (`DEMO_LOGIN_PUBLIC=1`). It can save, export and delete trips like anyone, but cannot get push or email (refused by the server, not just hidden), and `scripts/reset_demo.py` puts it back to three example trips every night (GitHub Actions). Shared demo data is visible to every demo visitor; the page says so.
+- **Security review:** findings, checks and accepted limits in [SECURITY.md](SECURITY.md). Added: security headers on the web app (CSP, frame denial, HSTS, permissions policy) and the API, a same-origin check on the web's POST/DELETE routes, no server banner, CodeQL and Dependabot, and the Playwright security checks.
+- **Playwright:** `web/e2e/` runs against the local stack or the deployed site (`E2E_BASE_URL`): pages, stop picker, trips, best time, Ask (opt-in, it spends a Gemini question), demo sign-in with save/export/delete, headers and cross-site refusal, on desktop and a phone viewport.

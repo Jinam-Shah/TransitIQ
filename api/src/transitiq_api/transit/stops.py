@@ -71,20 +71,31 @@ class Place:
         }
 
 
+def _stop_routes(tt: Timetable, chunk: int = 20_000) -> set[tuple[int, int]]:
+    """Every (stop, route) pair served, read a few thousand trips at a time: pairing all
+    4.4 million stop times at once briefly took 160 MB, too much for a 512 MB host (D-041)."""
+    stops, starts = tt.st["stop"], tt.starts
+    width = len(tt.routes) + 1
+    pairs: set[int] = set()
+    for a in range(0, len(starts) - 1, chunk):
+        b = min(a + chunk, len(starts) - 1)
+        route = np.repeat(tt.trip_route[a:b] + 1, np.diff(starts[a : b + 1]))
+        keys = stops[starts[a] : starts[b]].astype(np.int64) * width + route
+        pairs.update(np.unique(keys).tolist())
+    return {(k // width, k % width - 1) for k in pairs}
+
+
 class StopIndex:
     def __init__(self, tt: Timetable):
         self.places: list[Place] = []
         self.by_id: dict[str, Place] = {}
-        st = tt.st
-        trip_of_row = np.repeat(np.arange(len(tt.starts) - 1), np.diff(tt.starts))
-        pairs = np.unique(np.stack([st["stop"], tt.trip_route[trip_of_row]], axis=1), axis=0)
         temporary = {
             i
             for i, r in enumerate(tt.routes)
             if "shuttle" in f"{r['route_id']} {r['long_name']}".lower()
         }
         routes_at: dict[int, set[int]] = {}
-        for s, r in pairs.tolist():
+        for s, r in _stop_routes(tt):
             if r >= 0 and r not in temporary:
                 routes_at.setdefault(s, set()).add(r)
 

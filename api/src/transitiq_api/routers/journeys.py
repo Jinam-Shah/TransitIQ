@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from starlette.concurrency import run_in_threadpool
+from starlette.concurrency import run_in_threadpool as _run_in_threadpool
 
 from transitiq_api.deps import client, state
 from transitiq_api.planner import LOCAL
@@ -17,6 +17,13 @@ from transitiq_api.transit.journeys import (
     options,
     options_arriving_by,
 )
+
+
+async def run_in_threadpool(request: Request, fn, *args, **kwargs):
+    """Run a route search off the event loop; on a small host one at a time (D-041)."""
+    async with state(request).heavy:
+        return await _run_in_threadpool(fn, *args, **kwargs)
+
 
 router = APIRouter(prefix="/v1", tags=["journeys"], dependencies=[Depends(client)])
 PLACE_ID = r"^[A-Za-z0-9_.:\-]{1,64}$"
@@ -118,11 +125,12 @@ async def journeys(
             return d, options_arriving_by(t.net, d, ends, seconds - walk_from_minutes * 60)
         return d, options(t.net, d, ends, seconds + walk_to_minutes * 60)
 
-    d, found = await run_in_threadpool(plan)
+    d, found = await run_in_threadpool(request, plan)
     conditions = None
     if s.planner is not None:
         conditions = await _trip_conditions(request, [day - timedelta(days=1), day])
     described = await run_in_threadpool(
+        request,
         lambda: [
             describe(
                 t.tt,
@@ -137,7 +145,7 @@ async def journeys(
                 confidence,
             )
             for j in found
-        ]
+        ],
     )
     return {
         "from": a.public(),
@@ -204,7 +212,7 @@ async def best_time(
                 )
             return points
 
-        return await run_in_threadpool(run)
+        return await run_in_threadpool(request, run)
 
     points, _ = await s.cache.get_or_set(key, 600.0, compute)
     if not points:

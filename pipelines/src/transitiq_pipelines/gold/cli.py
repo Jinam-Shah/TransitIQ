@@ -3,6 +3,7 @@
 docker compose run --rm pipelines transitiq-gold quality
 docker compose run --rm pipelines transitiq-gold publish               # local + Neon if set
 docker compose run --rm pipelines transitiq-gold publish --target neon
+    (also copies the model export, if any, into ml.model_files for the hosted API; D-041)
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
     pub = sub.add_parser("publish", help="publish compact gold tables to PostgreSQL")
     pub.add_argument("--target", choices=["auto", "local", "neon"], default="auto")
     pub.add_argument("--budget-mb", type=int, default=800)
+    pub.add_argument("--no-model", action="store_true", help="skip copying the model export")
     return p
 
 
@@ -44,7 +46,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"report: {report}")
         return 1 if any(r.status == FAIL for r in results) else 0
 
-    from transitiq_pipelines.gold.publish_pg import PublishError, publish, targets
+    from transitiq_pipelines.gold.publish_pg import (
+        PublishError,
+        publish,
+        publish_model,
+        targets,
+    )
 
     try:
         chosen = targets(args.target)
@@ -62,6 +69,15 @@ def main(argv: list[str] | None = None) -> int:
         for name, n in tables:
             print(f"[OK  ] {label:<5} gold.{name:<30} {n:>10,} rows")
         print(f"       {label} database size: {size / 1e6:.1f} MB")
+        if not args.no_model:
+            try:
+                n, size = publish_model(paths.data_dir / "warehouse" / "ml" / "export", url)
+            except Exception as exc:
+                print(f"[FAIL] {label}: model files: {exc}", file=sys.stderr)
+                ok = False
+                continue
+            if n:
+                print(f"[OK  ] {label:<5} ml.model_files {n:>22} files {size / 1e6:>6.1f} MB")
     return 0 if ok else 1
 
 

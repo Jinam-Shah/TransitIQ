@@ -211,3 +211,38 @@ def publish(db_path: Path, url: str, budget_bytes: int = DEFAULT_BUDGET_BYTES, s
             f"database is {size / 1e6:.0f} MB, over the {budget_bytes / 1e6:.0f} MB budget"
         )
     return results, size
+
+
+MODEL_SCHEMA = """
+CREATE SCHEMA IF NOT EXISTS ml;
+CREATE TABLE IF NOT EXISTS ml.model_files (
+    name text PRIMARY KEY,
+    content bytea NOT NULL,
+    published_at timestamptz NOT NULL
+);
+"""
+MODEL_MAX_BYTES = 50 * 1024 * 1024
+
+
+def publish_model(export_dir: Path, url: str) -> tuple[int, int]:
+    """Copy the Leave-By model export (`transitiq-ml export`) into ml.model_files, replacing
+    the previous one in one transaction, so a hosted API without the warehouse can load it
+    (D-041). Returns (files, bytes); (0, 0) when there is no export yet."""
+    import psycopg
+
+    if not (export_dir / "manifest.json").exists():
+        return 0, 0
+    files = sorted(p for p in export_dir.iterdir() if p.is_file())
+    total = sum(p.stat().st_size for p in files)
+    if total > MODEL_MAX_BYTES:
+        raise PublishError(f"model export is {total / 1e6:.0f} MB, over the 50 MB limit")
+    now = datetime.now(UTC)
+    with psycopg.connect(url) as conn, conn.transaction():
+        conn.execute(MODEL_SCHEMA)
+        conn.execute("DELETE FROM ml.model_files")
+        for p in files:
+            conn.execute(
+                "INSERT INTO ml.model_files (name, content, published_at) VALUES (%s, %s, %s)",
+                (p.name, p.read_bytes(), now),
+            )
+    return len(files), total

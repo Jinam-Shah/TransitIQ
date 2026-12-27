@@ -25,7 +25,7 @@ export function SweetSpotChart({ data, chosen }: { data: SweetSpot; chosen?: str
   return (
     <figure className="card space-y-3">
       <figcaption>
-        <p className="font-semibold">When is it best to go?</p>
+        <h2 className="font-semibold">When is it best to go?</h2>
         <p className="text-sm text-slate-600">
           {mine && best.minutes_to_allow < mine.minutes_to_allow - 1 ? (
             <>

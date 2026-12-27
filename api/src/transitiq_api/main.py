@@ -51,6 +51,15 @@ if not log.handlers:  # our own INFO lines ("timetable ready") alongside uvicorn
     log.setLevel(logging.INFO)
 
 
+# JSON only: nothing here may be framed, sniffed or run as a page (docs/SECURITY.md)
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
+API_CSP = "default-src 'none'; frame-ancestors 'none'"
+
+
 @dataclass
 class AppState:
     settings: Settings
@@ -66,10 +75,33 @@ class AppState:
     pusher: Pusher
     mailer: Mailer
     ask: AskService
+    heavy: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(4))
     background: set = field(default_factory=set)
 
 
+def _fetch_model(settings: Settings) -> None:
+    """Copy ml.model_files (written by `transitiq-gold publish`) into model_dir (D-041)."""
+    import psycopg
+
+    try:
+        with psycopg.connect(settings.database_url, connect_timeout=30) as conn:
+            rows = conn.execute("SELECT name, content FROM ml.model_files").fetchall()
+    except psycopg.Error as exc:
+        log.warning("could not read the model from Postgres: %s", exc)
+        return
+    if not rows:
+        return
+    settings.model_dir.mkdir(parents=True, exist_ok=True)
+    for name, content in rows:
+        if "/" in name or "\\" in name or name.startswith("."):
+            continue  # file names only, never paths
+        (settings.model_dir / name).write_bytes(content)
+    log.info("model loaded from Postgres: %d files", len(rows))
+
+
 def _load_planner(settings: Settings):
+    if settings.model_from_db and settings.database_url:
+        _fetch_model(settings)
     if not (settings.model_dir / "manifest.json").exists():
         log.warning("no model export in %s; planner endpoints return 503", settings.model_dir)
         return None
@@ -133,7 +165,13 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
             mbta=MbtaClient(client, cache, settings.mbta_api_key, settings.mbta_base_url),
             weather=WeatherClient(client, cache, settings.weather_url),
             planner=_load_planner(settings),
-            transit=TransitData(settings.gtfs_dir, settings.gtfs_url, settings.gtfs_zip),
+            transit=TransitData(
+                settings.gtfs_dir,
+                settings.gtfs_url,
+                settings.gtfs_zip,
+                prebuilt_url=settings.gtfs_prebuilt_url,
+                low_memory=settings.low_memory,
+            ),
             pusher=Pusher(settings.vapid_private_key, settings.vapid_subject),
             mailer=Mailer(
                 settings.smtp_host,
@@ -143,6 +181,7 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
                 settings.email_from,
             ),  # fmt: skip
             ask=ask_service,
+            heavy=asyncio.Semaphore(1 if settings.low_memory else 4),
         )
         app.state.tiq.transit.ensure()  # load the MBTA schedule in the background
         try:
@@ -180,6 +219,10 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
         response = await call_next(request)
         ms = (time.perf_counter() - started) * 1000
         response.headers["Server-Timing"] = f"app;dur={ms:.1f}"
+        for k, v in SECURITY_HEADERS.items():
+            response.headers.setdefault(k, v)
+        if not request.url.path.startswith(("/docs", "/redoc")):  # Swagger UI loads a CDN
+            response.headers.setdefault("Content-Security-Policy", API_CSP)
         tiq = getattr(request.app.state, "tiq", None)
         route = request.scope.get("route")
         path = getattr(route, "path", None)

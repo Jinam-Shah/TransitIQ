@@ -32,6 +32,17 @@ def planner(request: Request):
     return p
 
 
+def client_ip(request: Request, hops: int) -> str:
+    """The caller's address. Behind `hops` proxies, the entry the nearest of them appended to
+    X-Forwarded-For; entries further left are written by the client and could be faked."""
+    if hops > 0:
+        chain = [x.strip() for x in request.headers.get("x-forwarded-for", "").split(",")]
+        chain = [x for x in chain if x]
+        if len(chain) >= hops:
+            return chain[-hops]
+    return request.client.host if request.client else "unknown"
+
+
 async def client(
     request: Request, response: Response, api_key: str | None = Security(api_key_header)
 ) -> Client:
@@ -45,7 +56,7 @@ async def client(
             raise HTTPException(401, "unknown or revoked API key")
         who = found
     else:
-        ip = request.client.host if request.client else "unknown"
+        ip = client_ip(request, s.settings.proxy_hops)
         who = Client(f"ip:{ip}", "anonymous", s.settings.anon_rate_per_minute, False)
     allowed, remaining, retry = s.limiter.check(who.id, who.rate_per_minute)
     if not allowed:

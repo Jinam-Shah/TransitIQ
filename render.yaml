@@ -1,0 +1,52 @@
+# Render Blueprint for the TransitIQ API (D-041). Render dashboard > New > Blueprint, pick
+# this repository; it asks for every value marked `sync: false` (secrets: never in Git).
+# Free plan: 512 MB, 0.1 CPU, sleeps after 15 idle minutes (the Guard schedule pings it).
+services:
+  - type: web
+    name: transitiq-api
+    runtime: docker
+    plan: free
+    region: ohio  # next to a Neon project in AWS us-east-2 (Ohio)
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    buildFilter:
+      paths: ["api/**", "pipelines/src/transitiq_pipelines/ml/**", "requirements-api.txt"]
+    envVars:
+      # small-host mode: pre-built timetable, one timetable in memory, model from Postgres
+      - key: TRANSITIQ_LOW_MEMORY
+        value: "1"
+      - key: TRANSITIQ_GTFS_PREBUILT_URL
+        value: https://github.com/Jinam-Shah/transitiq/releases/download/timetable-latest/timetable.tar.gz
+      - key: TRANSITIQ_GTFS_DIR
+        value: /tmp/gtfs
+      - key: TRANSITIQ_MODEL_FROM_DB
+        value: "1"
+      - key: TRANSITIQ_MODEL_DIR
+        value: /tmp/model
+      - key: TRANSITIQ_PROXY_HOPS
+        value: "1"
+      - key: TRANSITIQ_API_ANON_RPM
+        value: "30"
+      # secrets and per-deployment values: entered in the Render dashboard
+      - key: TRANSITIQ_API_DATABASE_URL  # Neon, the role that owns gold (from the Neon console)
+        sync: false
+      - key: TRANSITIQ_ASK_DATABASE_URL  # printed by `transitiq-api ask-role` run against Neon
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: MBTA_API_KEY
+        sync: false
+      - key: TRANSITIQ_GUARD_TOKEN
+        sync: false
+      - key: TRANSITIQ_VAPID_PRIVATE_KEY
+        sync: false
+      - key: TRANSITIQ_SMTP_USER
+        sync: false
+      - key: TRANSITIQ_SMTP_PASSWORD
+        sync: false
+      - key: TRANSITIQ_WEB_URL  # https://<your-app>.vercel.app
+        sync: false
+      - key: TRANSITIQ_API_CORS_ORIGINS  # the same https://<your-app>.vercel.app
+        sync: false

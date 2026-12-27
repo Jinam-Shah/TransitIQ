@@ -25,6 +25,13 @@ class Settings:
     gtfs_dir: Path = Path("data/gtfs")
     gtfs_url: str | None = "https://cdn.mbta.com/MBTA_GTFS.zip"
     gtfs_zip: Path | None = None
+    # small hosts (Render free, D-041): download the timetable GitHub Actions builds, keep one
+    # timetable in memory, and read the model from Postgres (ml.model_files)
+    gtfs_prebuilt_url: str | None = None
+    low_memory: bool = False
+    # proxies in front of the API that append to X-Forwarded-For (Render: 1); 0 = use the peer
+    proxy_hops: int = 0
+    model_from_db: bool = False
     # Commute Guard (D-039): shared secret for the scheduler and web app, push and email
     guard_token: str | None = None
     vapid_private_key: str | None = None
@@ -58,6 +65,10 @@ class Settings:
             gtfs_dir=Path(os.getenv("TRANSITIQ_GTFS_DIR", "data/gtfs")),
             gtfs_url=os.getenv("TRANSITIQ_GTFS_URL", "https://cdn.mbta.com/MBTA_GTFS.zip") or None,
             gtfs_zip=Path(z) if (z := os.getenv("TRANSITIQ_GTFS_ZIP")) else None,
+            gtfs_prebuilt_url=os.getenv("TRANSITIQ_GTFS_PREBUILT_URL") or None,
+            low_memory=os.getenv("TRANSITIQ_LOW_MEMORY", "0") == "1",
+            proxy_hops=int(os.getenv("TRANSITIQ_PROXY_HOPS", "0")),
+            model_from_db=os.getenv("TRANSITIQ_MODEL_FROM_DB", "0") == "1",
             guard_token=os.getenv("TRANSITIQ_GUARD_TOKEN") or None,
             vapid_private_key=os.getenv("TRANSITIQ_VAPID_PRIVATE_KEY") or None,
             vapid_subject=os.getenv("TRANSITIQ_VAPID_SUBJECT")

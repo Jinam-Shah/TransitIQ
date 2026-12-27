@@ -6,6 +6,7 @@ transitiq-api revoke-key tiq_AbC123                         # by its prefix
 transitiq-api list-keys
 transitiq-api stats [--hours 24]                            # p50/p95 latency per route
 transitiq-api vapid-keys                                    # Web Push keys for .env (D-039)
+transitiq-api build-timetable --out timetable.tar.gz        # for small hosts (D-041)
 transitiq-api ask-role [--role transitiq_ask]               # read-only role for Ask (D-040)
 transitiq-api ask "Which line is most on time?"             # one question, from the terminal
 transitiq-api ask-eval [--set dev|holdout] [--out file.json] # the evaluation set (real model)
@@ -38,6 +39,9 @@ def build_parser() -> argparse.ArgumentParser:
     st = sub.add_parser("stats", help="request latency from api.request_log")
     st.add_argument("--hours", type=int, default=24)
     sub.add_parser("vapid-keys", help="new Web Push (VAPID) keys to put in .env")
+    bt = sub.add_parser("build-timetable", help="build the compact timetable as a .tar.gz")
+    bt.add_argument("--out", required=True)
+    bt.add_argument("--zip", default=None, help="an MBTA_GTFS.zip (default: download it)")
     ar = sub.add_parser("ask-role", help="create the read-only role Ask TransitIQ uses")
     ar.add_argument("--role", default="transitiq_ask")
     ar.add_argument(
@@ -70,6 +74,35 @@ def vapid_keys() -> tuple[str, str]:
         return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
     return b64(raw_public), b64(raw_private)
+
+
+def build_timetable(settings: Settings, out: str, zip_path: str | None) -> int:
+    """Download the MBTA feed (or use --zip), build the compact arrays, write the archive the
+    API downloads with TRANSITIQ_GTFS_PREBUILT_URL. Needs ~1 GB of memory (D-041)."""
+    import tempfile
+    from pathlib import Path
+
+    import httpx
+
+    from transitiq_api.transit.data import pack
+    from transitiq_api.transit.gtfs import Timetable, build
+
+    with tempfile.TemporaryDirectory() as tmp:
+        source = Path(zip_path) if zip_path else Path(tmp) / "MBTA_GTFS.zip"
+        if not zip_path:
+            with httpx.stream("GET", settings.gtfs_url, timeout=300, follow_redirects=True) as r:
+                r.raise_for_status()
+                with source.open("wb") as f:
+                    for chunk in r.iter_bytes(1 << 20):
+                        f.write(chunk)
+        compact = Path(tmp) / "compact"
+        info = build(source, compact)
+        tt = Timetable(compact)  # proves the archive loads before publishing it
+        data = pack(compact)
+    Path(out).write_bytes(data)
+    print(f"{out}: {len(data) / 1e6:.1f} MB, {len(tt.stop_id)} stops, {len(tt.trip_id)} trips")
+    print(f"feed: {tt.feed}  build: {info}")
+    return 0
 
 
 def ask_role(settings: Settings, role: str, password: str | None) -> int:
@@ -190,6 +223,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"TRANSITIQ_VAPID_PUBLIC_KEY={public}")
         print(f"TRANSITIQ_VAPID_PRIVATE_KEY={private}")
         return 0
+    if args.command == "build-timetable":
+        return build_timetable(settings, args.out, args.zip)
     if args.command == "ask-role":
         return ask_role(settings, args.role, args.password)
     if args.command in ("ask", "ask-eval"):
