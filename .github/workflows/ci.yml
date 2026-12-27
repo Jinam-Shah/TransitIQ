@@ -34,7 +34,7 @@ jobs:
     env:
       TEST_POSTGRES_URL: postgresql://test:test@localhost:5432/test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -52,7 +52,7 @@ jobs:
     name: Terraform fmt and validate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
@@ -67,7 +67,7 @@ jobs:
     name: Validate docker-compose
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Render compose config with example env
         run: |
           cp .env.example .env
@@ -79,7 +79,7 @@ jobs:
     name: Docker image - silver tests, dbt build and docs (sample data)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Create .env (compose requires LOCALSTACK_AUTH_TOKEN for every service)
         run: |
           cp .env.example .env
@@ -127,7 +127,7 @@ jobs:
     name: API image - builds, imports and serves /health and OpenAPI
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Create .env (compose requires LOCALSTACK_AUTH_TOKEN for every service)
         run: |
           cp .env.example .env
@@ -153,7 +153,7 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -170,7 +170,7 @@ jobs:
     name: Airflow image - DAG import check and task virtualenv
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Create .env (compose requires LOCALSTACK_AUTH_TOKEN for every service)
         run: |
           cp .env.example .env
@@ -217,7 +217,7 @@ jobs:
       # Optional: without it the Lambda calls the MBTA API keyless (lower rate limit).
       TF_VAR_mbta_api_key: ${{ secrets.MBTA_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check for LocalStack token
         id: token
         run: |
