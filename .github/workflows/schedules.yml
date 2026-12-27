@@ -61,7 +61,7 @@ jobs:
     env:
       DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.DATABASE_URL != ''
       - uses: actions/setup-python@v5
         if: env.DATABASE_URL != ''
