@@ -8,14 +8,14 @@ version = "0.8.0"
 description = "Boston transit reliability platform built on MBTA data"
 requires-python = ">=3.12"
 dependencies = [
-  "pyarrow==21.0.0",  # Parquet row counts during ingestion; silver/gold work in later phases
-  "boto3==1.43.100",  # S3 bronze store (also preinstalled in the Lambda runtime)
-  "duckdb==1.5.6",  # silver validation SQL
+  "pyarrow==27.0.0",  # Parquet row counts during ingestion; silver/gold work in later phases
+  "boto3==1.45.8",  # S3 bronze store (also preinstalled in the Lambda runtime)
+  "duckdb==2.0.1",  # silver validation SQL
   "pyiceberg[sql-sqlite,pyarrow]==0.12.0",  # Iceberg tables with a SQLite catalog
-  "tzdata==2026.5",  # IANA time zones; Windows Python ships without them (pyarrow needs "UTC")
-  "psycopg[binary]==3.3.6",  # publish gold tables to PostgreSQL / Neon
-  "gtfs-realtime-bindings==2.2.0",  # parse MBTA GTFS-Realtime protobuf feeds
-  "protobuf==6.33.6",
+  "tzdata==2026.6",  # IANA time zones; Windows Python ships without them (pyarrow needs "UTC")
+  "psycopg[binary]==3.3.11",  # publish gold tables to PostgreSQL / Neon
+  "gtfs-realtime-bindings==3.0.0",  # parse MBTA GTFS-Realtime protobuf feeds
+  "protobuf==7.37.1",
 ]
 
 [project.scripts]
