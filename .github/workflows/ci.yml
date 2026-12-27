@@ -119,7 +119,7 @@ jobs:
           cp dbt/target/static_index.html site/index.html
       - name: Upload docs for GitHub Pages
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
