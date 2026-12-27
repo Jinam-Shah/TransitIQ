@@ -4,7 +4,7 @@ import { GuardCard } from "@/components/GuardCard";
 import { JourneyCard } from "@/components/JourneyCard";
 import { StopPicker } from "@/components/StopPicker";
 import { api } from "@/lib/api";
-import { currentUserId } from "@/lib/auth";
+import { currentUserId, isDemo } from "@/lib/auth";
 import { listCommutes } from "@/lib/commutes";
 import { dayNames } from "@/lib/format";
 import { deviceCount, getSettings, recentNotices } from "@/lib/guard";
@@ -23,6 +23,7 @@ const ERRORS: Record<string, string> = {
   full: "You can save up to 20 trips.",
   guard: "Those Commute Guard settings didn't look right; please check them.",
   "guard-email": "Add an email address to get email from Commute Guard.",
+  demo: "The shared demo account can't get notifications or email. Sign in with GitHub to try Commute Guard.",
 };
 
 async function lookup(id?: string): Promise<Place | null> {
@@ -128,6 +129,7 @@ export default async function CommutesPage({ searchParams }: {
           devices={devices}
           notices={notices}
           message={guardMessage}
+          demo={isDemo(uid)}
         />
         <form action={saveCommute} className="card space-y-4" id="add">
           <h2 className="text-lg font-semibold">Add a trip</h2>

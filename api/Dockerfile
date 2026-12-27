@@ -27,5 +27,6 @@ RUN useradd --uid 10001 --no-create-home api \
 # a fresh named volume copies this folder's owner, so the API user can write to it
 USER api
 EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
-CMD ["python", "-m", "uvicorn", "transitiq_api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/health' % os.getenv('PORT', '8000'))"
+# PORT: set by hosts such as Render (D-041); 8000 in Docker Compose
+CMD ["sh", "-c", "exec python -m uvicorn transitiq_api.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --no-server-header"]

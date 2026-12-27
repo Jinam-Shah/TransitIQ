@@ -11,6 +11,8 @@ import type { AccessAlert, JourneysResponse, Place, SweetSpot } from "@/lib/type
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Plan a trip" };
+// on the free API host (0.1 CPU) an "arrive by" search can take ~10 s (D-041)
+export const maxDuration = 60;
 
 async function lookup(id?: string): Promise<Place | null> {
   if (!id) return null;
@@ -20,6 +22,7 @@ async function lookup(id?: string): Promise<Place | null> {
 export default async function PlanPage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
   const v = planValues(sp);
+  const bestOnRequest = process.env.TRANSITIQ_BEST_TIME === "on-request";
   const [from, to] = await Promise.all([lookup(v.from), lookup(v.to)]);
   // the form always sends both; a link with only one ("Plan from here") just fills it in
   const submitted = ("from" in sp && "to" in sp) || ("origin" in sp && "destination" in sp);
@@ -69,7 +72,18 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               <h2 className="mb-3 font-semibold">Departures from {data.from.name}</h2>
               <LivePredictions stop={data.from.id} compact />
             </section>
-            {v.mode === "arrive" && (
+            {v.mode === "arrive" && bestOnRequest && sp.best !== "1" && (
+              <section className="card flex flex-col items-start justify-center gap-2">
+                <h2 className="font-semibold">When is it best to go?</h2>
+                <p className="text-sm text-slate-600">
+                  Compare leaving earlier or later around {v.time}. This search takes up to a minute on our free server.
+                </p>
+                <Link className="btn" href={`/plan?${new URLSearchParams({ ...(sp as Record<string, string>), best: "1" })}`}>
+                  Show the best times
+                </Link>
+              </section>
+            )}
+            {v.mode === "arrive" && (!bestOnRequest || sp.best === "1") && (
               <Suspense fallback={<div className="card h-64 animate-pulse bg-slate-100" aria-label="Working out the best time to go" />}>
                 <BestTime from={data.from.id} to={data.to.id} day={v.day} time={v.time} walkTo={v.walk_to} walkFrom={v.walk_from} confidence={v.confidence} />
               </Suspense>

@@ -258,6 +258,7 @@ class Timetable:
         self.calendar_dates = pd.DataFrame(meta["calendar_dates"])
         self.feed = meta.get("feed") or {}
         self._days: OrderedDict[date, Day] = OrderedDict()
+        self.max_days = 3  # service days kept built; 2 on a small host (D-041)
         self._lock = threading.Lock()
 
     def services(self, d: date) -> set[str]:
@@ -285,7 +286,7 @@ class Timetable:
         built = self._build_day(d)
         with self._lock:
             self._days[d] = built
-            while len(self._days) > 3:
+            while len(self._days) > self.max_days:
                 self._days.popitem(last=False)
         return built
 

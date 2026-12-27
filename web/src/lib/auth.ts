@@ -12,6 +12,17 @@ import { getServerSession } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GitHubProvider from "next-auth/providers/github";
 
+/** The shared demo account (D-042): reset every night, never sent push or email. */
+export const DEMO_USER = "demo:demo";
+export const isDemo = (uid: string | null | undefined) => uid === DEMO_USER;
+
+/** "Demo password" on the sign-in page, with the password itself when DEMO_LOGIN_PUBLIC=1. */
+export function demoLabel(env: Record<string, string | undefined> = process.env) {
+  return env.DEMO_LOGIN_PUBLIC === "1" && env.DEMO_LOGIN_PASSWORD
+    ? `Demo password (it is: ${env.DEMO_LOGIN_PASSWORD})`
+    : "Demo password";
+}
+
 export function demoPasswordOk(given: string | undefined, expected = process.env.DEMO_LOGIN_PASSWORD) {
   if (!expected || !given) return false;
   const a = Buffer.from(given);
@@ -29,7 +40,7 @@ function providers() {
       CredentialsProvider({
         id: "demo",
         name: "Demo account",
-        credentials: { password: { label: "Demo password", type: "password" } },
+        credentials: { password: { label: demoLabel(), type: "text" } },
         async authorize(credentials) {
           return demoPasswordOk(credentials?.password)
             ? { id: "demo", name: "Demo rider", email: null }

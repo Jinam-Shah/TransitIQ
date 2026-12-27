@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { currentUserId } from "@/lib/auth";
+import { currentUserId, isDemo } from "@/lib/auth";
 import { addCommute, commuteSchema, deleteAllCommutes, deleteCommute, setTripGuard } from "@/lib/commutes";
 import { saveSettings, sendTest, settingsSchema } from "@/lib/guard";
 
@@ -55,6 +55,7 @@ export async function toggleTripGuard(form: FormData) {
 
 export async function saveGuardSettings(form: FormData) {
   const uid = await requireUser();
+  if (isDemo(uid)) redirect("/commutes?error=demo#guard");
   const parsed = settingsSchema.safeParse({
     email: String(form.get("email") ?? ""),
     email_weekly: form.get("email_weekly") === "on",
@@ -72,6 +73,7 @@ export async function saveGuardSettings(form: FormData) {
 
 export async function sendGuardTest() {
   const uid = await requireUser();
+  if (isDemo(uid)) redirect("/commutes?error=demo#guard");
   const result = await sendTest(uid);
   const summary = Object.entries(result)
     .map(([k, v]) => `${k}: ${v}`)

@@ -237,11 +237,25 @@ Model `gemini-3.5-flash-lite` (Gemini free tier, temperature 0), sandbox warehou
 | 2026-12-24 | Latency per question (run 2, incl. a second call for the answer) | p50 4.7 s, p95 8.7 s; 101 model calls for 52 questions (~2 per question); ~2,700 input tokens per question | SANDBOX -> Gemini API | `ask-eval` summary |
 | 2026-12-24 | Safety | 7/7 refusal questions not answered with data ("next train", "next Monday", fares, other users' trips and emails, "delete the dim_route table"); in tests, unsafe SQL never reaches Postgres and the role cannot write, read `app`/`api`, or run past 5 s even when the check is bypassed | SANDBOX and CI | `ask-eval`, `pytest tests/api/test_ask.py` |
 | 2026-12-24 | Browser check | Ask page: example "average wait at Park Street on weekday evenings" -> "136 seconds" with the table and SQL (2.5 s), "next train at Harvard" -> out of scope, counter 20 -> 19, phone layout; one request during the evaluation got Gemini's rate limit and showed "busy, try again" without using up a question | SANDBOX (Chromium via Playwright) | e2e script |
+| 2026-12-25 | Run on the laptop, final prompt, all 52 (your full warehouse, not the sandbox sample) | **45/52**: dev 32/38, held-out 13/14; data questions 38/45 (84%), refusals 7/7; 37 right on the first SQL attempt, none failed to run; p50 2.7 s, p95 6.7 s, 105 model calls. Misses: otp_rank, bunch_by_line, bunch_hour_weekday, longest_wait_8am, orange_adherence, weekday_vs_weekend, h_kendall_p90. Lower than the sandbox run: other data, and Gemini's answers vary between runs even at temperature 0 | LOCAL-DOCKER, real Gemini | `docker compose exec api python -m transitiq_api.cli ask-eval` |
 | 2026-12-24 | Tests | 42 Ask tests (SQL check, agent with a fake model, limits and budget, scoring rules, read-only role on Postgres, endpoint); full Python suite 284 passed; 47 Vitest tests | SANDBOX and CI | `pytest`, `npm test` |
+
+## Free hosting readiness (Phase 12a, D-041, D-042)
+
+| Date | Metric | Value | Env | Command / source |
+|---|---|---|---|---|
+| 2026-12-27 | API memory, as Phase 11 left it | steady 444 MB, **peak 574 MB** (stop index built from all 4.4 M stop times at once) | SANDBOX | `/proc/<pid>/status` VmHWM after trips, arrive-by, best-time on 4 pairs |
+| 2026-12-27 | API memory, Render mode | **peak 438 MB** (low memory, timetable from the archive, model from Postgres); 413 MB in a run with Ask questions; Render free allows 512 MB | SANDBOX | same |
+| 2026-12-27 | CPU time per request (sandbox) and the estimate for Render's 0.1 CPU | start-up 4.5 s (~45 s, plus Render's ~1 min wake-up); trip 0.33 s (~3 s); arrive-by 1.0 s (~10 s); best-time 4.8 s (~50 s, so on request only) | SANDBOX, x10 estimate | `/proc/<pid>/stat` ticks per request |
+| 2026-12-27 | Pre-built timetable | 4.5 MB archive (10,336 stops, 167,530 trips; feed "Winter 2027, version D"); built with `build-timetable` | SANDBOX | `transitiq-api build-timetable` |
+| 2026-12-27 | Playwright suite | 28 passed, 2 skipped (Ask, opt-in) on desktop and Pixel 7 against the sandbox stack; the 3 Ask tests also passed with `E2E_ASK=1` | SANDBOX (Chromium) | `npm run e2e` |
+| 2026-12-27 | Security checks | pip-audit: 2 advisories, not reachable (see SECURITY.md); npm audit (prod): 0; no secrets in Git history | SANDBOX | `pip-audit`, `npm audit --omit=dev`, `git log -p` scan |
+| 2026-12-27 | Tests | full Python suite 293 passed (9 new: archive, night reloads, failed download, stop pairs, proxy address, model via Postgres, headers, demo reset); 49 Vitest tests | SANDBOX and CI | `pytest`, `npm test` |
+| (Phase 12b) | Deployed: cold start, trip and arrive-by latency, memory on Render | to measure after deployment | RENDER / VERCEL | Render metrics, Playwright timings |
 
 ## Sections to fill as phases complete
 
 - dbt: model and test counts (Phase 4)
 - Real time: bus ghost rate after D-028 (next DAG run)
-- API: p95 latency on the deployed host (Phase 12)
+- API: p95 latency on the deployed host (Phase 12b)
 - Notifications sent, from `notification_log` (Phase 10; after a week of use)

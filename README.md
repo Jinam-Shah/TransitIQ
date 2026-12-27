@@ -2,7 +2,7 @@
 
 **Boston transit reliability, measured, not scheduled.** TransitIQ tells MBTA riders when the train *actually* comes, gives each rider a "leave by" time they can trust, and surfaces problems the official apps don't show: ghost trips, bus bunching, and elevator outages.
 
-> **Status:** Phase 11 (Ask TransitIQ: plain-English questions about the reliability data, answered with the numbers and the SQL behind them; Commute Guard: push notifications and email when a saved trip is disrupted, and a weekly email; one stop-to-stop planner on the whole network, buses included; bus pages; station departure boards; live line status, step-free warnings, network map, line report cards, installable app).
+> **Status:** Phase 12a: ready to deploy for free on Neon, Render, Vercel and GitHub Actions ([docs/DEPLOY.md](docs/DEPLOY.md)), with a Playwright suite, a security review ([docs/SECURITY.md](docs/SECURITY.md)) and a public demo account. Built so far: Ask TransitIQ (plain-English questions about the reliability data, answered with the numbers and the SQL behind them; Commute Guard: push notifications and email when a saved trip is disrupted, and a weekly email; one stop-to-stop planner on the whole network, buses included; bus pages; station departure boards; live line status, step-free warnings, network map, line report cards, installable app).
 >
 > **dbt docs:** https://jinam-shah.github.io/transitiq/ (schema, lineage and tests; row counts there come from a small synthetic sample, not real data).
 
@@ -23,12 +23,12 @@ This table is kept honest as the project grows. "LocalStack" means an AWS emulat
 | GTFS-Realtime collector | Local Docker `realtime` service, every 30 s while the laptop is on | Built (Phase 6) |
 | Model training (`transitiq-ml`, weekly DAG `transitiq_weekly_ml`) | `pipelines` / Airflow containers on the laptop; models and MLflow store on the `warehouse` volume | Built (Phase 7) |
 | Gold tables for the app | Local Docker Postgres always; **Neon free tier** when `NEON_DATABASE_URL` is set (`transitiq-gold publish`) | Built (Phase 5) |
-| Backend API (`transitiq-api`, FastAPI) | Local Docker `api` service on port 8000 (Phase 8); Render free tier planned for Phase 12 | Built locally (Phase 8) |
-| Trip router (MBTA schedule, RAPTOR) | Inside the `api` service; it downloads the MBTA GTFS feed daily into the `gtfs` Docker volume (D-037) | Built locally (Phase 9.7) |
-| Frontend (`web/`, Next.js) | Local Docker `web` service on port 3000 (Phase 9); Vercel free tier planned for Phase 12 | Built locally (Phase 9) |
+| Backend API (`transitiq-api`, FastAPI) | Local Docker `api` service on port 8000; **Render free** (512 MB, 0.1 CPU) via `render.yaml` in low-memory mode (D-041) | Built locally; deploy files ready (Phase 12a) |
+| Trip router (MBTA schedule, RAPTOR) | Inside the `api` service. Locally it downloads the MBTA feed and builds the timetable itself (D-037); hosted, it downloads the timetable that GitHub Actions builds nightly (D-041) | Built (Phase 9.7, 12a) |
+| Frontend (`web/`, Next.js) | Local Docker `web` service on port 3000; **Vercel Hobby** (free) | Built locally; deploy steps ready (Phase 12a) |
 | Commute Guard checks and weekly email | Airflow DAGs `transitiq_commute_guard` (every 15 min) and `transitiq_weekly_digest` (Sundays 6 pm Boston) in local Docker, calling the `api` service; push via Web Push (VAPID), email via Gmail SMTP | Built locally (Phase 10) |
 | Ask TransitIQ (questions in plain English) | Inside the `api` service, querying Postgres as the read-only `transitiq_ask` role; the question goes to **Google Gemini (free tier)**, the only outside AI service used | Built locally (Phase 11) |
-| Scheduled production jobs | GitHub Actions schedules | Planned (Phase 12) |
+| Scheduled production jobs | **GitHub Actions**: timetable build (nightly), Commute Guard (every 15 min), weekly email, demo reset, weekly API redeploy, Playwright (nightly) | Workflows ready (Phase 12a); they do nothing until the deploy settings exist |
 
 ## Repository layout
 
@@ -265,6 +265,22 @@ Set it up once (free; values go in `.env`, never in Git):
 
 Limits: 20 questions a day and 3 a minute per person, 150 a day for everyone (the free tier), repeated questions free from a cache. Evaluation (52 questions with reference SQL, including 14 held out while tuning): `docker compose exec api python -m transitiq_api.cli ask-eval --out /tmp/ask_eval.json`; results in [METRICS.md](METRICS.md).
 
+## Deploying (Phase 12)
+
+Free hosting, step by step: [docs/DEPLOY.md](docs/DEPLOY.md). Neon holds the database (gold, the model files, riders' private data), Render runs the API from `render.yaml`, Vercel runs the web app, GitHub Actions runs the schedules, and the laptop keeps running the data pipeline and publishing to Neon. On Render's free plan (0.1 CPU) the API is slower than on a laptop and sleeps after 15 idle minutes; the numbers are in [METRICS.md](METRICS.md) and the trade-offs in D-041.
+
+The demo account (password shown on the sign-in page) can try My trips; it is shared, reset every night, and never sent notifications or email (D-042).
+
+End-to-end tests (Playwright) run against the local stack or the deployed site:
+
+```powershell
+cd web
+npx playwright install chromium
+npm run e2e
+```
+
+Set `$env:E2E_BASE_URL` to test the deployed site, `$env:E2E_DEMO_PASSWORD` to include signing in, and `$env:E2E_ASK="1"` to ask Gemini one question.
+
 ## AWS ingestion design (on LocalStack)
 
 EventBridge schedules trigger an **ingest** Lambda that writes raw files to the **bronze** bucket: live MBTA V3 alert snapshots every 30 minutes, the facility list daily, and a daily heartbeat. Each new bronze NDJSON file triggers a **validate** Lambda that writes valid rows (with lineage columns) to **silver** and rejected rows (with a reason) to **quarantine**. Failed async events go to an **SQS dead-letter queue**. Details and diagram: [infra/terraform/README.md](infra/terraform/README.md).
@@ -280,13 +296,15 @@ python scripts\e2e_localstack.py
 
 ## CI
 
-GitHub Actions runs Ruff, pytest (including moto-mocked Lambda tests), `terraform fmt` and `terraform validate`, and a docker-compose validation. When the `LOCALSTACK_AUTH_TOKEN` repo secret is set, it also starts LocalStack, runs `terraform apply`, runs the end-to-end check, and destroys the stack.
+GitHub Actions also runs CodeQL code scanning on every push, and Dependabot proposes dependency updates weekly. CI runs Ruff, pytest (including moto-mocked Lambda tests), `terraform fmt` and `terraform validate`, and a docker-compose validation. When the `LOCALSTACK_AUTH_TOKEN` repo secret is set, it also starts LocalStack, runs `terraform apply`, runs the end-to-end check, and destroys the stack.
 
 ## Docs
 
 - [Decisions](docs/DECISIONS.md)
 - [Data sources](docs/DATA_SOURCES.md)
 - [Metrics](METRICS.md)
+- [Deploying for free](docs/DEPLOY.md)
+- [Security review](docs/SECURITY.md)
 
 ## Known limitations (so far)
 
@@ -302,9 +320,9 @@ GitHub Actions runs Ruff, pytest (including moto-mocked Lambda tests), `terrafor
 - The API's rate limits live in memory, so they are per process; fine for one free-tier instance, not for several (D-032).
 - Trips are timed by the MBTA schedule; only subway legs carry a reliability estimate, because only the subway has public history (D-037). Walking between stops uses straight-line distance x 1.25, not a street map.
 - Trips start and end at MBTA stations or stops, not street addresses (D-038); walking to and from them is a setting, not a street route.
-- Building the compact timetable peaks near 900 MB of memory; fine in Docker on the laptop, too much for a 512 MB free host (to solve in Phase 12).
+- Building the compact timetable peaks near 900 MB of memory, so the hosted API downloads one GitHub Actions built; on Render's free plan (0.1 CPU) trip searches take seconds and the API sleeps when idle (D-041).
 - Sign-in is GitHub OAuth or a demo account; there is no email/password sign-up (D-034).
-- Commute Guard runs while the laptop and Airflow are on; until deployment (Phase 12) it misses trips when they are off. Bus and Commuter Rail disruptions come from MBTA alerts only (there is no model for them); delays without an alert are not caught (D-039).
+- Commute Guard runs on GitHub Actions once deployed (until then, while the laptop and Airflow are on); GitHub can start scheduled runs late, which the 10-75 minute check window allows for. Bus and Commuter Rail disruptions come from MBTA alerts only (there is no model for them); delays without an alert are not caught (D-039).
 - Ask TransitIQ answered 41 of 45 data questions correctly in our evaluation (all 12 held-out ones); it can still misread a question, which is why the rows and SQL are always shown. It knows only the published gold tables, not live data, and depends on Gemini's free tier (D-040).
 - The models cover the subway only (LAMP history). Bus, commuter rail and ferry have no public per-day history (D-027).
 - Training uses observed weather; the planner will use a forecast, which is less accurate. Recent delay is known only for "leave now" plans; for a future date it is set to typical (D-027).

@@ -3,11 +3,13 @@
  * Only the question goes on; the asker is an opaque HMAC (see lib/ask.ts).
  */
 import { NextResponse } from "next/server";
+import { sameOrigin } from "@/lib/origin";
 import { apiUrl } from "@/lib/api";
 import { askerId, cleanQuestion, clientIp } from "@/lib/ask";
 import { currentUserId } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // the question, Gemini twice, and a slow free API host
 
 async function headers(request: Request): Promise<Record<string, string>> {
   const uid = await currentUserId().catch(() => null);
@@ -41,6 +43,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!sameOrigin(request)) return NextResponse.json({ detail: "cross-site request refused" }, { status: 403 });
   let raw: unknown;
   try {
     raw = ((await request.json()) as { question?: unknown }).question;

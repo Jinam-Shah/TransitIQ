@@ -1,0 +1,40 @@
+# Builds the compact MBTA timetable every night and publishes it as a release asset, so the
+# hosted API (Render free: 512 MB) downloads 4-5 MB instead of building it (~900 MB; D-041).
+name: Timetable
+
+on:
+  schedule:
+    - cron: "13 7 * * *"  # 07:13 UTC = 2:13 am EST / 3:13 am EDT, before the API's 3-6 am reload
+  workflow_dispatch:
+
+permissions:
+  contents: write  # create/update the "timetable-latest" release
+
+concurrency:
+  group: timetable
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-api.txt
+      - run: pip install -r requirements-api.txt
+      - name: Build from the MBTA's current GTFS feed
+        env:
+          PYTHONPATH: api/src:pipelines/src
+        run: python -m transitiq_api.cli build-timetable --out timetable.tar.gz
+      - name: Publish to the timetable-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view timetable-latest >/dev/null 2>&1 || gh release create timetable-latest \
+            --title "MBTA timetable (rebuilt nightly)" --latest=false \
+            --notes "Compact MBTA schedule for the hosted TransitIQ API (D-041). Data: MBTA/MassDOT under the MassDOT Developers License Agreement. Rebuilt every night by .github/workflows/timetable.yml."
+          gh release upload timetable-latest timetable.tar.gz --clobber
