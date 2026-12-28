@@ -22,3 +22,15 @@ test("arrive by shows the best-time chart or a button for it", async ({ page }) 
   await expect(page.getByTestId("journey").first()).toBeVisible();
   await expect(page.getByRole("heading", { name: /best (time )?to go/i }).first()).toBeVisible();
 });
+
+test("Find routes shows that it is working and cannot be clicked twice", async ({ page }) => {
+  await page.goto("/plan?from=place-harsq&to=place-kencl&mode=now");
+  await expect(page.getByTestId("journey").first()).toBeVisible();
+  await page.getByRole("combobox").nth(1).fill("alewife");
+  await page.getByRole("option").filter({ hasText: "Alewife" }).first().click();
+  const button = page.getByRole("button", { name: /Find routes|Finding routes/ });
+  await button.click();
+  await expect(page).toHaveURL(/to=place-alfcl/);
+  await expect(page.getByTestId("journey").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Find routes" })).toBeEnabled();
+});

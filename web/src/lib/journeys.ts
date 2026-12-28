@@ -19,7 +19,7 @@ export async function commuteJourney(c: Commute): Promise<{ data: JourneysRespon
         walk_from_minutes: c.walk_from_minutes,
         confidence: c.confidence,
       },
-      60,
+      600, // tomorrow's 9:00 trip does not change minute to minute; live alerts are separate
     );
     return data.options.length ? { data, error: null } : { data: null, error: "no MBTA trip at that time" };
   } catch (e) {

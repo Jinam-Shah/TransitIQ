@@ -16,14 +16,18 @@ test.describe("demo account: My trips", () => {
     const name = `E2E ${Date.now()}`;
     await page.goto("/commutes?origin=place-harsq&destination=place-kencl#add");
     await page.getByPlaceholder("Work, Gym, Temple…").fill(name);
-    await page.getByRole("button", { name: "Save trip" }).click();
-    await expect(page.getByText(name)).toBeVisible();
+    const save = page.getByRole("button", { name: "Save trip" });
+    await save.click();
+    await save.click({ force: true, timeout: 2000 }).catch(() => {}); // an impatient second click
+    await expect(page.getByText("Trip saved to My trips.")).toBeVisible(); // the toast
+    await expect(page.getByText(name)).toHaveCount(1); // saved once
 
     const exported = await page.request.get("/api/commutes/export");
     expect(exported.ok()).toBeTruthy();
     expect(await exported.text()).toContain(name);
 
     await page.getByRole("button", { name: `Delete ${name}` }).click();
+    await expect(page.getByText("Trip deleted.")).toBeVisible();
     await expect(page.getByText(name)).toHaveCount(0);
   });
 });

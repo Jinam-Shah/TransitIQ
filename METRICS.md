@@ -251,11 +251,26 @@ Model `gemini-3.5-flash-lite` (Gemini free tier, temperature 0), sandbox warehou
 | 2026-12-27 | Playwright suite | 28 passed, 2 skipped (Ask, opt-in) on desktop and Pixel 7 against the sandbox stack; the 3 Ask tests also passed with `E2E_ASK=1` | SANDBOX (Chromium) | `npm run e2e` |
 | 2026-12-27 | Security checks | pip-audit: 2 advisories, not reachable (see SECURITY.md); npm audit (prod): 0; no secrets in Git history | SANDBOX | `pip-audit`, `npm audit --omit=dev`, `git log -p` scan |
 | 2026-12-27 | Tests | full Python suite 293 passed (9 new: archive, night reloads, failed download, stop pairs, proxy address, model via Postgres, headers, demo reset); 49 Vitest tests | SANDBOX and CI | `pytest`, `npm test` |
-| (Phase 12b) | Deployed: cold start, trip and arrive-by latency, memory on Render | to measure after deployment | RENDER / VERCEL | Render metrics, Playwright timings |
+
+## Deployed (Phase 12b, D-041, D-043)
+
+Live: https://transitiq-eight.vercel.app (Vercel Hobby) and https://transitiq-api.onrender.com (Render free, 512 MB, 0.1 CPU), database on Neon free; measured from the sandbox over the internet with the API awake.
+
+| Date | Metric | Value | Env | Command / source |
+|---|---|---|---|---|
+| 2026-12-28 | API `/health`, `/v1/meta`, `/v1/ask/status` | 0.25-0.41 s | RENDER | `curl -w %{time_total}` |
+| 2026-12-28 | Trip, leave now (Harvard -> Kenmore) | 2.0 s, then 1.6 s | RENDER | `curl /v1/journeys` |
+| 2026-12-28 | Trip, arrive by 9:00 (LMA -> Alewife) | 11.9 s and 12.5 s: not cached before D-043; with D-043 a repeat within 10 minutes is answered from the cache | RENDER | `curl /v1/journeys?arrive_by=...` |
+| 2026-12-28 | Web pages (home, plan, lines, station, ask) | 0.23-0.43 s; a plan page with a search 1.8 s | VERCEL -> RENDER | `curl` |
+| 2026-12-28 | Published data on Neon | 85,683 bunching events, 75,085 alerts, 10,104 weather hours, 10,367 stops | NEON | `/v1/meta` |
+| 2026-12-28 | Playwright against the live site | 16 passed, 3 skipped (Ask and demo sign-in need settings) on desktop; the scheduled E2E, Schedules (guard) and demo-reset runs reported green | VERCEL + RENDER | `npm run e2e` with `E2E_BASE_URL`; GitHub Actions |
+| 2026-12-28 | Cold start after 15 idle minutes | not observed: the 15-minute Commute Guard schedule keeps the API awake; Render documents ~1 minute to wake | RENDER | Render docs |
+| 2026-12-28 | Tests after D-043 | Python 295 passed (journey cache shared by simultaneous requests); 52 Vitest tests (toast codes); Playwright 30 passed, 2 skipped locally, including one save for two clicks and the toasts | SANDBOX and CI | `pytest`, `npm test`, `npm run e2e` |
+| 2026-12-28 | Rider feedback from the first deploy | "looks frozen": Save trip pressed 5 times saved 5 copies; fixed by D-043 (loading states, toasts, one save per trip, cached searches); Playwright now checks that a second click saves once | VERCEL | user test; `e2e/account.spec.ts` |
 
 ## Sections to fill as phases complete
 
 - dbt: model and test counts (Phase 4)
 - Real time: bus ghost rate after D-028 (next DAG run)
-- API: p95 latency on the deployed host (Phase 12b)
+- API: p95 latency on the deployed host over a week (Render metrics)
 - Notifications sent, from `notification_log` (Phase 10; after a week of use)

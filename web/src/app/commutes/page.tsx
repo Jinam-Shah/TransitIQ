@@ -1,11 +1,13 @@
 import { redirect } from "next/navigation";
-import { Bell, BellOff, Download, Trash2 } from "lucide-react";
+import { Suspense } from "react";
+import { Bell, BellOff, Download, Loader2, Trash2 } from "lucide-react";
+import { SubmitButton } from "@/components/Pending";
 import { GuardCard } from "@/components/GuardCard";
 import { JourneyCard } from "@/components/JourneyCard";
 import { StopPicker } from "@/components/StopPicker";
 import { api } from "@/lib/api";
 import { currentUserId, isDemo } from "@/lib/auth";
-import { listCommutes } from "@/lib/commutes";
+import { listCommutes, type Commute } from "@/lib/commutes";
 import { dayNames } from "@/lib/format";
 import { deviceCount, getSettings, recentNotices } from "@/lib/guard";
 import { commuteJourney } from "@/lib/journeys";
@@ -15,6 +17,7 @@ import { removeAllCommutes, removeCommute, saveCommute, toggleTripGuard } from "
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "My trips" };
+export const maxDuration = 60; // trip cards stream in; each is one search on the free API host
 
 const WALKS = [0, 2, 5, 8, 10, 15, 20];
 const ERRORS: Record<string, string> = {
@@ -41,8 +44,7 @@ export default async function CommutesPage({ searchParams }: {
     redirect(`/api/auth/signin?callbackUrl=${encodeURIComponent(back)}`);
   }
   const commutes = await listCommutes(uid);
-  const [plans, from, to, settings, devices, notices] = await Promise.all([
-    Promise.all(commutes.map(async (c) => ({ c, ...(await commuteJourney(c)) }))),
+  const [from, to, settings, devices, notices] = await Promise.all([
     lookup(sp.origin),
     lookup(sp.destination),
     getSettings(uid),
@@ -50,15 +52,8 @@ export default async function CommutesPage({ searchParams }: {
     recentNotices(uid),
   ]);
   const guardMessage = sp.saved === "guard" ? "Saved." : sp.test ? `Test sent: ${sp.test}` : null;
-  const ids = [
-    ...new Set(plans.flatMap((p) => p.data?.options[0].legs.flatMap((l) => (l.kind === "ride" ? [l.from.station_id, l.to.station_id] : [])) ?? [])),
-  ].filter(Boolean) as string[];
-  const access = ids.length
-    ? await api<{ data: AccessAlert[] }>("v1/live/accessibility", { station: ids.slice(0, 20) }, 120)
-        .then((r) => r.data)
-        .catch(() => [] as AccessAlert[])
-    : [];
-  const sorted = [...plans].sort((a, b) => (a.data?.options[0].depart ?? "9").localeCompare(b.data?.options[0].depart ?? "9"));
+  // ordered by arrival time, known without planning; each card plans itself and streams in
+  const sorted = [...commutes].sort((a, b) => a.arrive_by.localeCompare(b.arrive_by));
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -67,7 +62,7 @@ export default async function CommutesPage({ searchParams }: {
           <a className="btn-secondary" href="/api/commutes/export"><Download size={16} /> Export</a>
           {commutes.length > 0 && (
             <form action={removeAllCommutes}>
-              <button className="btn-secondary text-red-700" type="submit" title="Your trips, Commute Guard settings, devices and notification history"><Trash2 size={16} /> Delete all my data</button>
+              <SubmitButton className="btn-secondary text-red-700" pendingLabel="Deleting…" title="Your trips, Commute Guard settings, devices and notification history"><Trash2 size={16} /> Delete all my data</SubmitButton>
             </form>
           )}
         </div>
@@ -75,52 +70,16 @@ export default async function CommutesPage({ searchParams }: {
       {sp.error && <div className="card border-amber-300 bg-amber-50 text-sm">{ERRORS[sp.error] ?? sp.error}</div>}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className="space-y-6">
-          {plans.length === 0 && (
+          {commutes.length === 0 && (
             <div className="card text-slate-600">
               No saved trips yet. Add one here, or plan a trip and tap <b>Save to My trips</b>.
             </div>
           )}
-          {sorted.map(({ c, data, error }) =>
-            data ? (
-              <JourneyCard
-                key={c.id}
-                j={data.options[0]}
-                fromLabel={data.from.name}
-                toLabel={data.to.name}
-                title={c.label}
-                access={access}
-                actions={
-                  <span className="flex items-center gap-2">
-                    <span className="text-xs text-slate-500">{dayNames(c.days)} · arrive {c.arrive_by}</span>
-                    <form action={toggleTripGuard}>
-                      <input type="hidden" name="id" value={c.id} />
-                      <input type="hidden" name="on" value={String(!c.guard)} />
-                      <button
-                        className={`btn-ghost ${c.guard ? "text-brand-600" : "text-slate-400"}`}
-                        type="submit"
-                        aria-label={c.guard ? `Stop guarding ${c.label}` : `Guard ${c.label}`}
-                        title={c.guard ? "Commute Guard is on for this trip" : "Commute Guard is off for this trip"}
-                      >
-                        {c.guard ? <Bell size={16} /> : <BellOff size={16} />}
-                      </button>
-                    </form>
-                    <form action={removeCommute}>
-                      <input type="hidden" name="id" value={c.id} />
-                      <button className="btn-ghost text-red-700" type="submit" aria-label={`Delete ${c.label}`}><Trash2 size={16} /></button>
-                    </form>
-                  </span>
-                }
-              />
-            ) : (
-              <div key={c.id} className="card flex items-center justify-between text-sm text-amber-900">
-                <span><b>{c.label}</b>: could not plan this trip ({error}).</span>
-                <form action={removeCommute}>
-                  <input type="hidden" name="id" value={c.id} />
-                  <button className="btn-ghost text-red-700" type="submit">Delete</button>
-                </form>
-              </div>
-            ),
-          )}
+          {sorted.map((c) => (
+            <Suspense key={c.id} fallback={<TripLoading c={c} />}>
+              <TripCard c={c} />
+            </Suspense>
+          ))}
         </div>
         <div className="space-y-6">
         <GuardCard
@@ -175,11 +134,90 @@ export default async function CommutesPage({ searchParams }: {
               ))}
             </div>
           </fieldset>
-          <button className="btn w-full" type="submit">Save trip</button>
+          <SubmitButton className="btn w-full" pendingLabel="Saving…">Save trip</SubmitButton>
           <p className="text-xs text-slate-500">Private to you. Export or delete any time.</p>
         </form>
         </div>
       </div>
     </div>
+  );
+}
+
+/** One saved trip: its next journey, planned on the API (seconds on the free host). */
+async function TripCard({ c }: { c: Commute }) {
+  const { data, error } = await commuteJourney(c);
+  if (!data) {
+    return (
+      <div className="card flex items-center justify-between text-sm text-amber-900">
+        <span><b>{c.label}</b>: could not plan this trip ({error}).</span>
+        <TripActions c={c} />
+      </div>
+    );
+  }
+  const ids = [
+    ...new Set(data.options[0].legs.flatMap((l) => (l.kind === "ride" ? [l.from.station_id, l.to.station_id] : []))),
+  ].filter(Boolean) as string[];
+  const access = ids.length
+    ? await api<{ data: AccessAlert[] }>("v1/live/accessibility", { station: ids.slice(0, 20) }, 120)
+        .then((r) => r.data)
+        .catch(() => [] as AccessAlert[])
+    : [];
+  return (
+    <JourneyCard
+      j={data.options[0]}
+      fromLabel={data.from.name}
+      toLabel={data.to.name}
+      title={c.label}
+      access={access}
+      actions={
+        <span className="flex items-center gap-2">
+          <span className="text-xs text-slate-500">{dayNames(c.days)} · arrive {c.arrive_by}</span>
+          <TripActions c={c} />
+        </span>
+      }
+    />
+  );
+}
+
+function TripLoading({ c }: { c: Commute }) {
+  return (
+    <div className="card space-y-3" role="status" aria-live="polite">
+      <div className="flex items-center justify-between gap-3">
+        <p className="font-semibold">{c.label}</p>
+        <span className="flex items-center gap-2">
+          <span className="text-xs text-slate-500">{dayNames(c.days)} · arrive {c.arrive_by}</span>
+          <TripActions c={c} />
+        </span>
+      </div>
+      <p className="flex items-center gap-2 text-sm text-slate-600">
+        <Loader2 size={16} className="animate-spin text-brand-600" /> Planning your next trip… this can take 10-15 seconds.
+      </p>
+      <div className="h-16 animate-pulse rounded-xl bg-slate-100" />
+    </div>
+  );
+}
+
+function TripActions({ c }: { c: Commute }) {
+  return (
+    <>
+      <form action={toggleTripGuard}>
+        <input type="hidden" name="id" value={c.id} />
+        <input type="hidden" name="on" value={String(!c.guard)} />
+        <SubmitButton
+          className={`btn-ghost ${c.guard ? "text-brand-600" : "text-slate-400"}`}
+          pendingLabel=""
+          aria-label={c.guard ? `Stop guarding ${c.label}` : `Guard ${c.label}`}
+          title={c.guard ? "Commute Guard is on for this trip" : "Commute Guard is off for this trip"}
+        >
+          {c.guard ? <Bell size={16} /> : <BellOff size={16} />}
+        </SubmitButton>
+      </form>
+      <form action={removeCommute}>
+        <input type="hidden" name="id" value={c.id} />
+        <SubmitButton className="btn-ghost text-red-700" pendingLabel="" aria-label={`Delete ${c.label}`}>
+          <Trash2 size={16} />
+        </SubmitButton>
+      </form>
+    </>
   );
 }

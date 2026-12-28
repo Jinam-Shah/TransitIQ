@@ -117,7 +117,35 @@ async def journeys(
     when, mode = _when(depart_at, arrive_by)
     day = when.date()
     seconds = when.hour * 3600 + when.minute * 60
+    # A trip for a chosen time is the same answer for a while: cache it 10 minutes ("leave
+    # now" 30 s). Identical searches in flight share one computation, so a double-click or
+    # My trips re-planning every saved trip costs one search each (D-043).
+    key = ("journeys", a.id, b.id, mode, when.isoformat(timespec="minutes"), walk_to_minutes,
+           walk_from_minutes, confidence)  # fmt: skip
+    ttl = 30.0 if depart_at is None and arrive_by is None else 600.0
+    result, _ = await s.cache.get_or_set(
+        key,
+        ttl,
+        lambda: _search(
+            request,
+            s,
+            t,
+            a,
+            b,
+            when,
+            mode,
+            day,
+            seconds,
+            walk_to_minutes,
+            walk_from_minutes,
+            confidence,
+        ),  # fmt: skip
+    )
+    return result
 
+
+async def _search(request, s, t, a, b, when, mode, day, seconds, walk_to_minutes,
+                  walk_from_minutes, confidence) -> dict:  # fmt: skip
     def plan():
         d = t.tt.day(day)
         ends = Ends.between(t.net, a, b)

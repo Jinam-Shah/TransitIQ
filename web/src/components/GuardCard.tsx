@@ -1,5 +1,6 @@
 import { ShieldCheck } from "lucide-react";
 import { PushToggle } from "@/components/PushToggle";
+import { SubmitButton } from "@/components/Pending";
 import { saveGuardSettings, sendGuardTest } from "@/app/commutes/actions";
 import type { GuardSettings } from "@/lib/guard";
 
@@ -77,10 +78,10 @@ export function GuardCard({
             </select>
           </label>
         </div>
-        <button className="btn w-full" type="submit">Save Commute Guard settings</button>
+        <SubmitButton className="btn w-full" pendingLabel="Saving…">Save Commute Guard settings</SubmitButton>
       </form>
       <form action={sendGuardTest}>
-        <button className="btn-secondary w-full" type="submit">Send me a test</button>
+        <SubmitButton className="btn-secondary w-full" pendingLabel="Sending…">Send me a test</SubmitButton>
       </form>
       </>
       )}
