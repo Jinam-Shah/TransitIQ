@@ -2,7 +2,9 @@
 
 **Boston transit reliability, measured, not scheduled.** TransitIQ tells MBTA riders when the train *actually* comes, gives each rider a "leave by" time they can trust, and surfaces problems the official apps don't show: ghost trips, bus bunching, and elevator outages.
 
-> **Status:** Phase 12a: ready to deploy for free on Neon, Render, Vercel and GitHub Actions ([docs/DEPLOY.md](docs/DEPLOY.md)), with a Playwright suite, a security review ([docs/SECURITY.md](docs/SECURITY.md)) and a public demo account. Built so far: Ask TransitIQ (plain-English questions about the reliability data, answered with the numbers and the SQL behind them; Commute Guard: push notifications and email when a saved trip is disrupted, and a weekly email; one stop-to-stop planner on the whole network, buses included; bus pages; station departure boards; live line status, step-free warnings, network map, line report cards, installable app).
+> **Live:** https://transitiq-eight.vercel.app (web app) · https://transitiq-api.onrender.com/docs (public API). Try **My trips** with the demo account; its password is shown on the sign-in page.
+>
+> **Status:** all 12 phases complete and deployed for free (Neon, Render, Vercel, GitHub Actions; [docs/DEPLOY.md](docs/DEPLOY.md)). A stop-to-stop planner on the whole MBTA network, buses included, with a "leave by" time from a year of real subway trips; station departure boards, live line status and map, line report cards and elevator outages; **Commute Guard** (push and email when a saved trip is disrupted, a weekly email); **Ask TransitIQ** (plain-English questions answered with the numbers and the SQL behind them); an installable app; a Playwright suite and a security review ([docs/SECURITY.md](docs/SECURITY.md)).
 >
 > **dbt docs:** https://jinam-shah.github.io/transitiq/ (schema, lineage and tests; row counts there come from a small synthetic sample, not real data).
 
@@ -22,13 +24,13 @@ This table is kept honest as the project grows. "LocalStack" means an AWS emulat
 | Daily orchestration | Airflow 3.1 in local Docker (`transitiq_daily` DAG) | Built (Phase 5) |
 | GTFS-Realtime collector | Local Docker `realtime` service, every 30 s while the laptop is on | Built (Phase 6) |
 | Model training (`transitiq-ml`, weekly DAG `transitiq_weekly_ml`) | `pipelines` / Airflow containers on the laptop; models and MLflow store on the `warehouse` volume | Built (Phase 7) |
-| Gold tables for the app | Local Docker Postgres always; **Neon free tier** when `NEON_DATABASE_URL` is set (`transitiq-gold publish`) | Built (Phase 5) |
-| Backend API (`transitiq-api`, FastAPI) | Local Docker `api` service on port 8000; **Render free** (512 MB, 0.1 CPU) via `render.yaml` in low-memory mode (D-041) | Built locally; deploy files ready (Phase 12a) |
+| Gold tables, model files and riders' data for the hosted app | **Neon free tier** (published from the laptop by `transitiq-gold publish`); local Docker Postgres for development | **Deployed** (Phase 12) |
+| Backend API (`transitiq-api`, FastAPI) | **Render free** (512 MB, 0.1 CPU) via `render.yaml` in low-memory mode (D-041): https://transitiq-api.onrender.com; locally the Docker `api` service on port 8000 | **Deployed** (Phase 12) |
 | Trip router (MBTA schedule, RAPTOR) | Inside the `api` service. Locally it downloads the MBTA feed and builds the timetable itself (D-037); hosted, it downloads the timetable that GitHub Actions builds nightly (D-041) | Built (Phase 9.7, 12a) |
-| Frontend (`web/`, Next.js) | Local Docker `web` service on port 3000; **Vercel Hobby** (free) | Built locally; deploy steps ready (Phase 12a) |
-| Commute Guard checks and weekly email | Airflow DAGs `transitiq_commute_guard` (every 15 min) and `transitiq_weekly_digest` (Sundays 6 pm Boston) in local Docker, calling the `api` service; push via Web Push (VAPID), email via Gmail SMTP | Built locally (Phase 10) |
-| Ask TransitIQ (questions in plain English) | Inside the `api` service, querying Postgres as the read-only `transitiq_ask` role; the question goes to **Google Gemini (free tier)**, the only outside AI service used | Built locally (Phase 11) |
-| Scheduled production jobs | **GitHub Actions**: timetable build (nightly), Commute Guard (every 15 min), weekly email, demo reset, weekly API redeploy, Playwright (nightly) | Workflows ready (Phase 12a); they do nothing until the deploy settings exist |
+| Frontend (`web/`, Next.js) | **Vercel Hobby** (free): https://transitiq-eight.vercel.app; locally the Docker `web` service on port 3000 | **Deployed** (Phase 12) |
+| Commute Guard checks and weekly email | **GitHub Actions** (`schedules.yml`: every 15 min, Sundays 6 pm Boston) calling the hosted API; push via Web Push (VAPID), email via Gmail SMTP. The Airflow DAGs remain for local use | **Deployed** (Phase 12) |
+| Ask TransitIQ (questions in plain English) | Inside the `api` service, querying Neon as the read-only `transitiq_ask` role; the question goes to **Google Gemini (free tier)**, the only outside AI service used | **Deployed** (Phase 12) |
+| Scheduled production jobs | **GitHub Actions**: timetable build (nightly), Commute Guard (every 15 min), weekly email, demo reset, weekly API redeploy, Playwright against the live site (nightly) | **Running** (Phase 12) |
 
 ## Repository layout
 
@@ -267,7 +269,7 @@ Limits: 20 questions a day and 3 a minute per person, 150 a day for everyone (th
 
 ## Deploying (Phase 12)
 
-Free hosting, step by step: [docs/DEPLOY.md](docs/DEPLOY.md). Neon holds the database (gold, the model files, riders' private data), Render runs the API from `render.yaml`, Vercel runs the web app, GitHub Actions runs the schedules, and the laptop keeps running the data pipeline and publishing to Neon. On Render's free plan (0.1 CPU) the API is slower than on a laptop and sleeps after 15 idle minutes; the numbers are in [METRICS.md](METRICS.md) and the trade-offs in D-041.
+Live at https://transitiq-eight.vercel.app. Free hosting, step by step: [docs/DEPLOY.md](docs/DEPLOY.md). Neon holds the database (gold, the model files, riders' private data), Render runs the API from `render.yaml`, Vercel runs the web app, GitHub Actions runs the schedules, and the laptop keeps running the data pipeline and publishing to Neon. On Render's free plan (0.1 CPU) the API is slower than on a laptop and sleeps after 15 idle minutes; the numbers are in [METRICS.md](METRICS.md) and the trade-offs in D-041.
 
 The demo account (password shown on the sign-in page) can try My trips; it is shared, reset every night, and never sent notifications or email (D-042).
 
@@ -320,7 +322,8 @@ GitHub Actions also runs CodeQL code scanning on every push, and Dependabot prop
 - The API's rate limits live in memory, so they are per process; fine for one free-tier instance, not for several (D-032).
 - Trips are timed by the MBTA schedule; only subway legs carry a reliability estimate, because only the subway has public history (D-037). Walking between stops uses straight-line distance x 1.25, not a street map.
 - Trips start and end at MBTA stations or stops, not street addresses (D-038); walking to and from them is a setting, not a street route.
-- Building the compact timetable peaks near 900 MB of memory, so the hosted API downloads one GitHub Actions built; on Render's free plan (0.1 CPU) trip searches take seconds and the API sleeps when idle (D-041).
+- Building the compact timetable peaks near 900 MB of memory, so the hosted API downloads one GitHub Actions built. On Render's free plan (0.1 CPU) a trip takes ~2 s and an "arrive by" search ~12 s the first time (then cached for 10 minutes); pages show what they are doing meanwhile (D-041, D-043).
+- The data pipeline (ingest, gold, models) runs on the laptop: the hosted app's history is as fresh as the laptop's last daily run. Live arrivals, vehicles and alerts always come straight from the MBTA.
 - Sign-in is GitHub OAuth or a demo account; there is no email/password sign-up (D-034).
 - Commute Guard runs on GitHub Actions once deployed (until then, while the laptop and Airflow are on); GitHub can start scheduled runs late, which the 10-75 minute check window allows for. Bus and Commuter Rail disruptions come from MBTA alerts only (there is no model for them); delays without an alert are not caught (D-039).
 - Ask TransitIQ answered 41 of 45 data questions correctly in our evaluation (all 12 held-out ones); it can still misread a question, which is why the rows and SQL are always shown. It knows only the published gold tables, not live data, and depends on Gemini's free tier (D-040).

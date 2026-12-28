@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { getServerSession } from "next-auth";
 import { AppNav } from "@/components/AppNav";
 import { InstallPrompt, ServiceWorker } from "@/components/Pwa";
+import { Toaster } from "@/components/Toaster";
+import { Suspense } from "react";
 import { authOptions } from "@/lib/auth";
 import "./globals.css";
 
@@ -28,6 +30,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="min-h-screen pb-20 md:pb-0">
         <AppNav user={session ? (session.user?.name ?? "Signed in") : null} />
         <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8">{children}</main>
+        <Suspense>
+          <Toaster />
+        </Suspense>
         <InstallPrompt />
         <ServiceWorker />
         <footer className="mx-auto max-w-6xl px-4 pb-10 pt-4 text-xs leading-relaxed text-slate-500">

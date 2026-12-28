@@ -1,6 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
+import type { LucideIcon } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { LinkSpinner } from "@/components/Pending";
 import { usePathname } from "next/navigation";
 import { Accessibility, BarChart3, Bus, Home, Map, MapPin, MessageCircleQuestionMark, Route, Star } from "lucide-react";
 import { Logo } from "@/components/Logo";
@@ -18,6 +21,16 @@ const MORE = [
   { href: "/accessibility", label: "Elevators", icon: Accessibility },
   { href: "/ask", label: "Ask", icon: MessageCircleQuestionMark },
 ] as const;
+
+/** A tab's icon, or a spinner while that tab's page is loading. */
+function TabIcon({ icon: Icon, on }: { icon: LucideIcon; on: boolean }) {
+  const { pending } = useLinkStatus();
+  return pending ? (
+    <Loader2 size={22} className="animate-spin" aria-label="Loading" />
+  ) : (
+    <Icon size={22} strokeWidth={on ? 2.4 : 1.8} />
+  );
+}
 
 function active(path: string, href: string) {
   return href === "/" ? path === "/" : path === href || path.startsWith(href + "/");
@@ -42,7 +55,10 @@ export function AppNav({ user }: { user: string | null }) {
                   active(path, href) ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-100"
                 }`}
               >
-                {label}
+                <span className="inline-flex items-center gap-1.5">
+                  {label}
+                  <LinkSpinner />
+                </span>
               </Link>
             ))}
           </div>
@@ -88,7 +104,7 @@ export function AppNav({ user }: { user: string | null }) {
                 }`}
                 aria-current={on ? "page" : undefined}
               >
-                <Icon size={22} strokeWidth={on ? 2.4 : 1.8} />
+                <TabIcon icon={Icon} on={on} />
                 {label}
               </Link>
             );

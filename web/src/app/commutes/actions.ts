@@ -26,31 +26,36 @@ export async function saveCommute(form: FormData) {
   });
   if (!parsed.success) redirect("/commutes?error=invalid");
   if (parsed.data.origin === parsed.data.destination) redirect("/commutes?error=same-station");
+  let result: "saved" | "exists";
   try {
-    await addCommute(uid, parsed.data);
+    result = await addCommute(uid, parsed.data);
   } catch {
     redirect("/commutes?error=full");
   }
   revalidatePath("/commutes");
-  redirect("/commutes");
+  redirect(`/commutes?toast=${result === "exists" ? "trip-exists" : "trip-saved"}`);
 }
 
 export async function removeCommute(form: FormData) {
   const uid = await requireUser();
   await deleteCommute(uid, String(form.get("id")));
   revalidatePath("/commutes");
+  redirect("/commutes?toast=trip-deleted");
 }
 
 export async function removeAllCommutes() {
   const uid = await requireUser();
   await deleteAllCommutes(uid);
   revalidatePath("/commutes");
+  redirect("/commutes?toast=data-deleted");
 }
 
 export async function toggleTripGuard(form: FormData) {
   const uid = await requireUser();
-  await setTripGuard(uid, String(form.get("id")), form.get("on") === "true");
+  const on = form.get("on") === "true";
+  await setTripGuard(uid, String(form.get("id")), on);
   revalidatePath("/commutes");
+  redirect(`/commutes?toast=${on ? "guard-on" : "guard-off"}`);
 }
 
 export async function saveGuardSettings(form: FormData) {
@@ -68,7 +73,7 @@ export async function saveGuardSettings(form: FormData) {
   if ((parsed.data.email_weekly || parsed.data.email_alerts) && !parsed.data.email) redirect("/commutes?error=guard-email#guard");
   await saveSettings(uid, parsed.data);
   revalidatePath("/commutes");
-  redirect("/commutes?saved=guard#guard");
+  redirect("/commutes?saved=guard&toast=guard-saved#guard");
 }
 
 export async function sendGuardTest() {
@@ -78,5 +83,5 @@ export async function sendGuardTest() {
   const summary = Object.entries(result)
     .map(([k, v]) => `${k}: ${v}`)
     .join("; ");
-  redirect(`/commutes?test=${encodeURIComponent(summary)}#guard`);
+  redirect(`/commutes?test=${encodeURIComponent(summary)}&toast=test-sent#guard`);
 }

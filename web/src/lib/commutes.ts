@@ -29,7 +29,15 @@ export async function listCommutes(userId: string): Promise<Commute[]> {
   );
 }
 
-export async function addCommute(userId: string, c: CommuteInput): Promise<void> {
+/** "saved", or "exists" when the same trip (places, time, days) is already saved: a double
+ * click, or the same trip saved twice from the planner, adds one row (D-043). */
+export async function addCommute(userId: string, c: CommuteInput): Promise<"saved" | "exists"> {
+  const same = await query<{ id: string }>(
+    `SELECT id FROM app.commutes WHERE user_id = $1 AND origin = $2 AND destination = $3
+       AND arrive_by = $4::time AND days = $5::smallint[] LIMIT 1`,
+    [userId, c.origin, c.destination, c.arrive_by, c.days],
+  );
+  if (same.length) return "exists";
   const count = await query<{ n: string }>(
     "SELECT count(*) AS n FROM app.commutes WHERE user_id = $1",
     [userId],
@@ -42,6 +50,7 @@ export async function addCommute(userId: string, c: CommuteInput): Promise<void>
     [userId, c.label, c.origin, c.destination, c.arrive_by, c.days, c.walk_to_minutes,
       c.walk_from_minutes, c.confidence],
   );
+  return "saved";
 }
 
 export async function deleteCommute(userId: string, id: string): Promise<void> {

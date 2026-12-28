@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Bell, BellOff } from "lucide-react";
+import { toast } from "@/lib/toast";
 
 /** "VAPID public key" (base64url) -> the bytes PushManager.subscribe wants. */
 export function keyBytes(base64url: string): Uint8Array {
@@ -50,9 +51,11 @@ export function PushToggle({ vapidKey }: { vapidKey: string | null }) {
       const res = await fetch("/api/push", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(sub.toJSON()) });
       if (!res.ok) throw new Error(`server answered ${res.status}`);
       setState("on");
+      toast("Notifications are on for this device.");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setState("off");
+      toast("Could not turn notifications on.", "error");
     }
   }
 
@@ -65,6 +68,7 @@ export function PushToggle({ vapidKey }: { vapidKey: string | null }) {
       await sub.unsubscribe();
     }
     setState("off");
+    toast("Notifications are off for this device.", "info");
   }
 
   if (state === "unsupported")

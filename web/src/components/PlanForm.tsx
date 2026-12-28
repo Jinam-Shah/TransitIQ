@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowUpDown, Search, SlidersHorizontal } from "lucide-react";
+import { useEffect, useState } from "react";
+import Form from "next/form";
+import { ArrowUpDown, Loader2, Search, SlidersHorizontal } from "lucide-react";
 import { StopPicker } from "@/components/StopPicker";
 import type { PlanValues } from "@/lib/plan";
 import type { Place } from "@/lib/types";
@@ -19,7 +20,9 @@ export function PlanForm({
   from,
   to,
   days,
+  searchKey = "",
 }: {
+  searchKey?: string;
   values: PlanValues;
   from?: Place | null;
   to?: Place | null;
@@ -28,8 +31,17 @@ export function PlanForm({
   const [mode, setMode] = useState(values.mode);
   const [ends, setEnds] = useState({ from: from ?? null, to: to ?? null, k: 0 });
   const advanced = values.walk_to !== "0" || values.walk_from !== "0" || values.confidence !== "0.9";
+  // "Finding routes…" from the click until the new search arrives (D-043); a repeated
+  // identical search keeps the same key, so give up after 30 s rather than spin forever
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setBusy(false), [searchKey]);
+  useEffect(() => {
+    if (!busy) return;
+    const t = window.setTimeout(() => setBusy(false), 30_000);
+    return () => window.clearTimeout(t);
+  }, [busy]);
   return (
-    <form action="/plan" method="get" className="space-y-4">
+    <Form action="/plan" className="space-y-4" onSubmit={() => setBusy(true)}>
       <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
         <StopPicker key={`f${ends.k}`} name="from" label="From" initial={ends.from} nearMe placeholder="Where are you starting?" />
         <button
@@ -59,8 +71,8 @@ export function PlanForm({
             <input className="field mt-0 w-32" type="time" name="time" defaultValue={values.time} required aria-label="Time" />
           </>
         )}
-        <button className="btn ml-auto px-6" type="submit">
-          <Search size={16} /> Find routes
+        <button className="btn ml-auto px-6" type="submit" disabled={busy} aria-busy={busy || undefined}>
+          {busy ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />} {busy ? "Finding routes…" : "Find routes"}
         </button>
       </div>
       <details className="group rounded-xl bg-slate-50 px-3 py-2" open={advanced}>
@@ -91,6 +103,6 @@ export function PlanForm({
           </label>
         </div>
       </details>
-    </form>
+    </Form>
   );
 }

@@ -201,3 +201,37 @@ def test_walks_in_a_row_are_one_walk():
     joined = _join_walks([w(5, {"name": "Stop A"}), w(1, {"name": "Station B"}), ride, w(2, {})])
     assert [x["kind"] for x in joined] == ["walk", "ride", "walk"]
     assert joined[0]["minutes"] == 6 and joined[0]["to"] == {"name": "Station B"}
+
+
+def test_trips_for_a_chosen_time_are_cached_and_shared(make_client, monkeypatch):
+    """A double-click or My trips re-planning every trip costs one search each (D-043)."""
+    import threading
+
+    from transitiq_api.routers import journeys as router
+
+    calls = []
+    real = router.options_arriving_by
+
+    def counting(*args, **kwargs):
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(router, "options_arriving_by", counting)
+    c = make_client(database_url=None)
+    _ready(c)
+    params = {"from": "A", "to": "place-d", "arrive_by": "2026-12-29T09:00"}
+    results = []
+    threads = [
+        threading.Thread(target=lambda: results.append(c.get("/v1/journeys", params=params)))
+        for _ in range(3)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert [r.status_code for r in results] == [200, 200, 200]
+    assert len({r.text for r in results}) == 1
+    assert c.get("/v1/journeys", params=params).status_code == 200
+    assert len(calls) == 1  # three at once and one more later: one search
+    c.get("/v1/journeys", params={**params, "arrive_by": "2026-12-29T09:15"})
+    assert len(calls) == 2  # another time is another search

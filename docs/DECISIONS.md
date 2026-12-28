@@ -383,3 +383,15 @@ These are TransitIQ's definitions, not official MBTA metrics; all thresholds are
 - **Demo:** one shared account (`demo:demo`), password shown on the sign-in page (`DEMO_LOGIN_PUBLIC=1`). It can save, export and delete trips like anyone, but cannot get push or email (refused by the server, not just hidden), and `scripts/reset_demo.py` puts it back to three example trips every night (GitHub Actions). Shared demo data is visible to every demo visitor; the page says so.
 - **Security review:** findings, checks and accepted limits in [SECURITY.md](SECURITY.md). Added: security headers on the web app (CSP, frame denial, HSTS, permissions policy) and the API, a same-origin check on the web's POST/DELETE routes, no server banner, CodeQL and Dependabot, and the Playwright security checks.
 - **Playwright:** `web/e2e/` runs against the local stack or the deployed site (`E2E_BASE_URL`): pages, stop picker, trips, best time, Ask (opt-in, it spends a Gemini question), demo sign-in with save/export/delete, headers and cross-site refusal, on desktop and a phone viewport.
+
+
+## D-043: Show that the app is working, and never do the same thing twice (2026-12-28)
+
+- **Problem:** On the deployed free API (0.1 CPU) a trip takes ~2 s and an "arrive by" search ~12 s, every time. Nothing on the page changed meanwhile, so the app looked frozen: a rider pressed **Save trip** five times and got five copies, and pressed **Find routes** and the tabs again and again. Saving was the worst case: My trips re-planned every saved trip, one after another, before showing anything (~50 s with four trips).
+- **Choices:**
+  - The API caches a trip for a chosen time for 10 minutes ("leave now": 30 s), and identical searches in flight share one computation (the existing TTL cache). Asking again, double-clicking or re-opening My trips costs one search, not one per click.
+  - Pages show something at once: every tab has a loading skeleton (`app/loading.tsx`), tabs show a spinner while their page loads, the planner's form stays on screen while "Finding the best routes…" streams the results below it (with how long it may take), and each saved trip on My trips plans itself in its own card (ordered by arrival time, so no card waits for another), with delete still available while it loads.
+  - Every button that sends a form disables itself and shows a spinner until the server answers (`SubmitButton`, React's form status), and **Find routes** shows "Finding routes…".
+  - Small pop-up messages confirm what happened: trip saved / already saved / deleted, all data deleted, Commute Guard on or off, settings saved, test sent, notifications on or off. Server actions send a code in the URL, which the page removes after showing it.
+  - The server refuses a second copy of the same trip (same places, arrival time and days) and says "That trip is already in My trips", whatever the browser does.
+- **Cost impact:** $0; fewer searches on the free host.
