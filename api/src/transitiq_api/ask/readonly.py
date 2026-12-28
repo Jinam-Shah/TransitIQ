@@ -34,10 +34,12 @@ def role_statements(role: str, password: str, database: str) -> list[psql.Compos
             "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = {name}) "
             "THEN CREATE ROLE {role} LOGIN; END IF; END $$"
         ).format(name=psql.Literal(role), role=r),
-        psql.SQL(
-            "ALTER ROLE {} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION "
-            "NOBYPASSRLS CONNECTION LIMIT 5 PASSWORD {}"
-        ).format(r, psql.Literal(password)),
+        # Only login, connection limit and password: a new role has no other powers, and a
+        # non-superuser owner (Neon's) may not even write NOSUPERUSER / NOCREATEDB for it.
+        # The start-up safety check refuses a role that has any extra power.
+        psql.SQL("ALTER ROLE {} WITH LOGIN CONNECTION LIMIT 5 PASSWORD {}").format(
+            r, psql.Literal(password)
+        ),
         psql.SQL("ALTER ROLE {} SET default_transaction_read_only = on").format(r),
         psql.SQL("ALTER ROLE {} SET statement_timeout = '5s'").format(r),
         psql.SQL("ALTER ROLE {} SET idle_in_transaction_session_timeout = '10s'").format(r),

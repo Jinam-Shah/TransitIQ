@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+from pathlib import Path
 
 import pytest
 
@@ -458,3 +459,33 @@ def test_ask_is_off_without_key_or_read_only_role(make_client, pg_url):
     c2 = make_client(pg_url, gemini_api_key="k", ask_database_url=pg_url)  # owner role: refused
     st = c2.get("/v1/ask/status").json()
     assert not st["enabled"] and "not read-only" in st["reason"]
+
+
+def test_ask_role_works_for_an_owner_that_is_not_superuser(pg_url):
+    """Neon's database owner is not a superuser (only superusers may write NOSUPERUSER)."""
+    import psycopg
+    from transitiq_api.cli import ask_role
+    from transitiq_api.config import Settings
+
+    tag = uuid.uuid4().hex[:6]
+    owner, db, role = f"tiq_own_{tag}", f"tiq_own_db_{tag}", f"tiq_ask_{tag}"
+    host = pg_url.split("@", 1)[1].rsplit("/", 1)[0]
+    admin_url = pg_url.rsplit("/", 1)[0] + "/postgres"
+    with psycopg.connect(admin_url, autocommit=True) as admin:
+        admin.execute(f"CREATE ROLE {owner} LOGIN CREATEROLE PASSWORD 'ownerpw'")
+        admin.execute(f'CREATE DATABASE "{db}" OWNER {owner}')
+    owner_url = f"postgresql://{owner}:ownerpw@{host}/{db}"
+    try:
+        with psycopg.connect(owner_url, autocommit=True) as conn:
+            conn.execute("CREATE SCHEMA gold")
+            conn.execute("CREATE TABLE gold.dim_route (route_id text)")
+        settings = Settings(database_url=owner_url, model_dir=Path("."))
+        assert ask_role(settings, role, "pw-1") == 0
+        assert ask_role(settings, role, "pw-2") == 0  # again: refreshes the password
+        with psycopg.connect(f"postgresql://{role}:pw-2@{host}/{db}") as conn:
+            assert conn.execute("SELECT count(*) FROM gold.dim_route").fetchone() == (0,)
+    finally:
+        with psycopg.connect(admin_url, autocommit=True) as admin:
+            admin.execute(f'DROP DATABASE IF EXISTS "{db}" WITH (FORCE)')
+            admin.execute(f"DROP ROLE IF EXISTS {role}")
+            admin.execute(f"DROP ROLE IF EXISTS {owner}")
