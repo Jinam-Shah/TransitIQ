@@ -308,7 +308,7 @@ GitHub Actions also runs CodeQL code scanning on every push, and Dependabot prop
 - [Deploying for free](docs/DEPLOY.md)
 - [Security review](docs/SECURITY.md)
 
-## Known limitations (so far)
+## Known limitations
 
 - LocalStack's free Hobby plan does **not enforce IAM policies**. Least-privilege IAM is written in Terraform and the deployed policies are checked by code, but LocalStack does not prove AWS would deny a call. See D-002 and D-007.
 - Silver is NDJSON until Phase 3 switches it to Parquet + Iceberg (D-006).
@@ -333,3 +333,7 @@ GitHub Actions also runs CodeQL code scanning on every push, and Dependabot prop
 ## Credits
 
 Transit data provided by the Massachusetts Department of Transportation (MassDOT) and the MBTA, under the MassDOT Developers License Agreement. TransitIQ is not affiliated with or endorsed by MassDOT or the MBTA. Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
+
+## License
+
+The code is released under the [MIT License](LICENSE). The MIT License covers the code only: MBTA and MassDOT data stay under the MassDOT Developers License Agreement, and Open-Meteo weather data under CC BY 4.0 (see Credits).
